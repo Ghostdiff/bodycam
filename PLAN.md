@@ -121,6 +121,27 @@ Also measured:
 - **Known blind spots (said in the README):** on macOS, programs that ignore proxy settings or use raw sockets, and reads of secret files not on the list. A program can also get around shims by using absolute paths from a script.
 - **Windows in version 1:** Git Bash (what Claude Code uses on Windows) and WSL fully; native PowerShell for commands and blocking; secret reads only through the command text and the Node/Python hooks.
 
+## Recorder (step 2, 2026-12-21)
+
+`bodycam run -- <agent>` records into `.bodycam/sessions/<id>/events.ndjson` (header line, one event per line, footer with exit code and counts). `.bodycam/.gitignore` keeps recordings out of git. `bodycam show` prints a timeline; `bodycam list` lists sessions.
+
+Real test: a Claude Code session (`claude -p`, fix a bug, delete a file, read `.env`, run a check) was recorded fully on macOS:
+- the `.env` read (SECRET)
+- the edit to `calc.py`
+- the delete command and the delete itself
+- the check command
+- every host Claude Code contacted: its API, MCP servers and telemetry.
+
+Noise rules (`noise.ts`): the lines Claude Code wraps around each command (`\builtin …`, sourcing `.zshrc`) and its locked-down internal `git -c core.hooksPath=/dev/null …` checks are dropped. More agents get rules in step 6.
+
+Details:
+- Commands, Python events and zsh/bash 5 carry exact times; shims and bash 3.2 get the time they were read (within 0.2 s).
+- A host is recorded again only after 60 s, because agents call their API constantly.
+- The same secret read seen by two layers is kept once, from the layer that knows the program.
+- On Linux with strace, shims are off (strace sees every program); strace adds deletes outside the project and connections from programs that skip the proxy.
+- If `HTTPS_PROXY` is already set (company proxy), Bodycam does not replace it and says that hosts are not recorded. Chaining to the company proxy is for later.
+- Windows: shims and strace are off; Git Bash trap, files, secrets, proxy and Python work. The PowerShell shim is for step 4.
+
 ## Decisions
 
 - License: MIT
