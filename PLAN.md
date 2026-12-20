@@ -73,6 +73,37 @@ The spike (step 1) finds out how much each layer really sees on macOS and Linux 
 
 Bodycam records and guards; it is not a sandbox. A determined program can get around shims and hooks. The README says so.
 
+## Spike results (step 1, 2026-12-21)
+
+Nine agent-style actions (`bash -c` / `zsh -c`), each layer on, no root. macOS 13 on this machine; Linux on a GitHub Actions Ubuntu runner (`spike/linux.sh`, `spike/macos.mjs`).
+
+| Action | Shell trap | PATH shims | FSEvents (mac) | Proxy | Node watcher | Python audit hook | `strace -f` (Linux) |
+|---|---|---|---|---|---|---|---|
+| `/bin/rm` (absolute path) | ✅ seen | ❌ bypassed | ✅ delete | – | – | – | ✅ |
+| shell writes a file | ✅ | – | ✅ | – | – | – | ✅ |
+| `cat .env` | ✅ command | ✅ | ❌ (reads) | – | – | – | ✅ open of `.env` |
+| `curl https://…` | ✅ | ✅ | – | ✅ host | – | – | ✅ connect |
+| Node: fetch + secret env + write | ✅ | – | ✅ write | ✅ host | ✅ all three | – | ✅ |
+| Python: https + read `.env` | ✅ | – | – | ✅ host | – | ✅ connect + open | ✅ |
+| `terraform destroy` | ✅ **blocked** | ✅ | – | – | – | – | ✅ |
+| `sh -c 'rm -rf dir'` (nested) | outer only | ✅ inner `rm` | ✅ deletes | – | – | – | ✅ |
+| write outside project (`~/…`) | ✅ | – | ✅ (watched dirs) | – | – | – | ✅ |
+
+Also measured:
+- **Secret file reads on macOS:** the file's access time changes when any program reads it (`.env` atime changed after `cat`), so known secret files (`.env*`, `~/.aws/credentials`, `~/.ssh/*`, `~/.npmrc`, …) can be checked after each command, whatever read them.
+- **Process polling (`ps`) and `lsof` polling: not usable.** They missed every short command and mix in other apps' traffic.
+- **strace on Linux works without root** (Yama `ptrace_scope=1` allows tracing your own children) and sees every program, file open, delete and connection. Cost: about 10 ms extra per program started.
+- macOS root-only tools (`eslogger`, `fs_usage`, DTrace) are out: Bodycam must not need admin rights.
+
+**Decision — how Bodycam sees:**
+- **Commands and blocking:** shell traps (`BASH_ENV` + `extdebug` DEBUG trap; zsh `ZDOTDIR` + `TRAPDEBUG`) for every command the agent runs, plus PATH shims for dangerous programs started by scripts, plus agent hooks where they exist (they also give the agent's reason).
+- **Files:** FSEvents/inotify on the project and a short list of outside folders; snapshots for undo.
+- **Secrets:** access-time check of known secret files after each command; who-read-it from the Node watcher, the Python audit hook, or strace.
+- **Network:** a local proxy through `HTTPS_PROXY` (curl, Python, Node 22.21+ with `NODE_USE_ENV_PROXY`, most Go/Rust tools); exact per-call detail from the Node watcher and Python hook.
+- **Linux:** `strace -f` when installed, which covers everything above for every program.
+- **Known blind spots (said in the README):** on macOS, programs that ignore proxy settings or use raw sockets, and reads of secret files not on the list. A program can also get around shims by using absolute paths from a script.
+- To check in step 4: Linux bash `-c` with a single command may `exec` it directly; confirm the trap still blocks there.
+
 ## Decisions
 
 - License: MIT

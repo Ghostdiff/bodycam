@@ -1,8 +1,6 @@
 name: Spike (Linux)
 
 on:
-  push:
-    branches: [feat/spike]
   workflow_dispatch:
 
 permissions:
