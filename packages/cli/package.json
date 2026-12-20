@@ -1,0 +1,33 @@
+{
+  "name": "bodycam",
+  "version": "0.0.0",
+  "description": "A bodycam for your AI agent: see what it really did, stop it before damage, undo it.",
+  "keywords": [
+    "ai-agents",
+    "claude-code",
+    "cursor",
+    "codex",
+    "security",
+    "audit",
+    "undo"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "bodycam": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ghostdiff/bodycam-core": "workspace:*"
+  }
+}
