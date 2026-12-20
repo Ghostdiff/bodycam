@@ -73,6 +73,54 @@ The spike (step 1) finds out how much each layer really sees on macOS and Linux 
 
 Bodycam records and guards; it is not a sandbox. A determined program can get around shims and hooks. The README says so.
 
+## Spike results (step 1, 2026-12-21)
+
+Nine agent-style actions (`bash -c` / `zsh -c`), each layer on, no root. macOS 13 on this machine; Linux on a GitHub Actions Ubuntu runner (`spike/linux.sh`, `spike/macos.mjs`).
+
+| Action | Shell trap | PATH shims | FSEvents (mac) | Proxy | Node watcher | Python audit hook | `strace -f` (Linux) |
+|---|---|---|---|---|---|---|---|
+| `/bin/rm` (absolute path) | ✅ seen | ❌ bypassed | ✅ delete | – | – | – | ✅ |
+| shell writes a file | ✅ | – | ✅ | – | – | – | ✅ |
+| `cat .env` | ✅ command | ✅ | ❌ (reads) | – | – | – | ✅ open of `.env` |
+| `curl https://…` | ✅ | ✅ | – | ✅ host | – | – | ✅ connect |
+| Node: fetch + secret env + write | ✅ | – | ✅ write | ✅ host | ✅ all three | – | ✅ |
+| Python: https + read `.env` | ✅ | – | – | ✅ host | – | ✅ connect + open | ✅ |
+| `terraform destroy` | ✅ **blocked** | ✅ | – | – | – | – | ✅ |
+| `sh -c 'rm -rf dir'` (nested) | outer only | ✅ inner `rm` | ✅ deletes | – | – | – | ✅ |
+| write outside project (`~/…`) | ✅ | – | ✅ (watched dirs) | – | – | – | ✅ |
+
+Also measured:
+- **Secret file reads on macOS:** the file's access time changes when any program reads it (`.env` atime changed after `cat`), so known secret files (`.env*`, `~/.aws/credentials`, `~/.ssh/*`, `~/.npmrc`, …) can be checked after each command, whatever read them.
+- **Process polling (`ps`) and `lsof` polling: not usable.** They missed every short command and mix in other apps' traffic.
+- **strace on Linux works without root** (Yama `ptrace_scope=1` allows tracing your own children) and sees every program, file open, delete and connection. Cost: about 10 ms extra per program started.
+- macOS root-only tools (`eslogger`, `fs_usage`, DTrace) are out: Bodycam must not need admin rights.
+
+**Windows** (GitHub `windows-latest` runner, `spike/windows.mjs`; only methods that need no admin rights were tested):
+
+| Action | Git Bash trap | PowerShell 5.1 / 7 hook | File watching | Proxy | Python hook |
+|---|---|---|---|---|---|
+| delete a file (`rm`, `/usr/bin/rm`, `Remove-Item`, `cmd /c del`) | ✅ seen | ✅ seen (command name) | ✅ | – | – |
+| `rm -rf dir` | ✅ **blocked** | – | ✅ | – | – |
+| read `.env` (`cat`, `Get-Content`) | ✅ command | ✅ command | ❌ reads | – | – |
+| `curl` / Python https | ✅ | ✅ | – | ✅ host | ✅ |
+| PowerShell 5.1 `Invoke-WebRequest` | – | ✅ | – | ❌ ignores `HTTPS_PROXY` | – |
+| `terraform destroy` | ✅ **blocked** | ✅ **blocked** | – | – | – |
+
+- **Secret file reads:** Windows has last-access times turned off ("System Managed, DISABLED"), so the macOS trick doesn't work; only the command text, the Node watcher and the Python hook show reads.
+- **PowerShell** has no startup-file setting like `BASH_ENV`. Plan: a `powershell.exe`/`pwsh.exe` shim first on `PATH` that loads the hook (`PreCommandLookupAction`) before the agent's `-Command`; the shim also sees the whole command text for rules that need arguments (`Remove-Item -Recurse`).
+- Full process tracing on Windows (ETW, Sysmon) needs admin rights: out. WSL gets the Linux path.
+
+**Fix found on the way:** `shopt -s extdebug` in `BASH_ENV` does not block on bash 5 (Linux, Git Bash): bash tries to start its debugger and turns debugging off. Ending the shell from the trap (`exit 126`) blocks on bash 3.2 and 5, for one command or several (checked on macOS, Linux and Git Bash).
+
+**Decision — how Bodycam sees:**
+- **Commands and blocking:** shell traps (`BASH_ENV` DEBUG trap that ends the shell on a blocked command; zsh `ZDOTDIR` + `TRAPDEBUG`; PowerShell shim + `PreCommandLookupAction`) for every command the agent runs, plus PATH shims for dangerous programs started by scripts, plus agent hooks where they exist (they also give the agent's reason).
+- **Files:** FSEvents/inotify on the project and a short list of outside folders; snapshots for undo.
+- **Secrets:** access-time check of known secret files after each command; who-read-it from the Node watcher, the Python audit hook, or strace.
+- **Network:** a local proxy through `HTTPS_PROXY` (curl, Python, Node 22.21+ with `NODE_USE_ENV_PROXY`, most Go/Rust tools); exact per-call detail from the Node watcher and Python hook.
+- **Linux:** `strace -f` when installed, which covers everything above for every program.
+- **Known blind spots (said in the README):** on macOS, programs that ignore proxy settings or use raw sockets, and reads of secret files not on the list. A program can also get around shims by using absolute paths from a script.
+- **Windows in version 1:** Git Bash (what Claude Code uses on Windows) and WSL fully; native PowerShell for commands and blocking; secret reads only through the command text and the Node/Python hooks.
+
 ## Decisions
 
 - License: MIT
