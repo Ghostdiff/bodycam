@@ -16,7 +16,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: node --experimental-strip-types --no-warnings spike/debug-bash.mjs
+      - run: npm i -g pnpm@9.15.9 >/dev/null && pnpm install --frozen-lockfile >/dev/null && pnpm build >/dev/null
+      - run: node spike/debug-bash.mjs
 
   windows:
     runs-on: windows-latest

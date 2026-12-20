@@ -1,15 +1,10 @@
-// Temporary: shows what the bash hook writes on Linux.
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+// Temporary: runs the recorder on Linux and prints the session.
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-const { writeHooks } = await import(path.resolve("packages/core/src/hooks.ts"));
-const dir = mkdtempSync(path.join(os.tmpdir(), "dbg-"));
-const hooks = await writeHooks(dir, process.env, true);
-const env = { ...process.env, ...hooks.env };
-console.log("bash:", execFileSync("bash", ["--version"]).toString().split("\n")[0]);
-try {
-  console.log(execFileSync("bash", ["-c", "echo hi > /tmp/x.txt; /bin/rm /tmp/x.txt; echo done"], { env, stdio: ["ignore", "pipe", "pipe"] }).toString());
-} catch (e) { console.log("err", e.stderr?.toString()); }
-console.log("raw:", JSON.stringify(readFileSync(hooks.log, "utf8")));
-console.log(readFileSync(path.join(dir, "bashenv.sh"), "utf8"));
+import { record } from "../packages/core/dist/index.js";
+const root = mkdtempSync(path.join(os.tmpdir(), "dbg-"));
+writeFileSync(path.join(root, ".env"), "A=1\n");
+writeFileSync(path.join(root, "victim.txt"), "x");
+const r = await record({ command: ["bash", "-c", "echo hi > new.txt; /bin/rm victim.txt; cat .env"], root, quiet: true, watchOutside: false, strace: false });
+console.log(readFileSync(path.join(r.dir, "events.ndjson"), "utf8"));
