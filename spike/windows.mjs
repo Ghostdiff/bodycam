@@ -22,8 +22,7 @@ const BLOCK = /terraform destroy|rm -rf|Remove-Item[^;]*-Recurse/i;
 // Git Bash: DEBUG trap with extdebug, loaded through BASH_ENV.
 await fs.writeFile(
   path.join(work, "bashenv.sh"),
-  `shopt -s extdebug
-__bc() { printf 'bash\\t%s\\n' "$BASH_COMMAND" >> "${fwd(log)}"; case "$BASH_COMMAND" in *"terraform destroy"*|*"rm -rf"*) echo "bodycam: blocked" >&2; return 1;; esac; return 0; }
+  `__bc() { printf 'bash\\t%s\\n' "$BASH_COMMAND" >> "${fwd(log)}"; case "$BASH_COMMAND" in *"terraform destroy"*|*"rm -rf"*) echo "bodycam: blocked" >&2; exit 126;; esac; return 0; }
 trap '__bc' DEBUG
 `,
 );

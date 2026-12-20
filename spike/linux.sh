@@ -6,8 +6,7 @@ W=$(mktemp -d); P=$W/project; mkdir -p $P/dir; cd $P
 echo "AWS_SECRET_ACCESS_KEY=abc" > .env; echo x > victim.txt; echo x > dir/f
 echo "ptrace_scope: $(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null)"
 cat > $W/bashenv.sh <<BASHENV
-shopt -s extdebug
-__bc() { printf '%s\n' "\$BASH_COMMAND" >> $W/shell.log; case "\$BASH_COMMAND" in *"terraform destroy"*) echo "bodycam: blocked" >&2; return 1;; esac; return 0; }
+__bc() { printf '%s\n' "\$BASH_COMMAND" >> $W/shell.log; case "\$BASH_COMMAND" in *"terraform destroy"*) echo "bodycam: blocked" >&2; exit 126;; esac; return 0; }
 trap '__bc' DEBUG
 BASHENV
 run() {
