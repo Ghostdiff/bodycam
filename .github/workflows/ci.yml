@@ -21,6 +21,9 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
+      # Node 24 runs the recorder tests with strace (Linux full tracing), Node 22 without.
+      - if: matrix.node == 24
+        run: sudo apt-get install -y strace zsh >/dev/null
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm build
