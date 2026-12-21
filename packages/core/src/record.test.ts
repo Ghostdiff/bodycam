@@ -28,6 +28,7 @@ describe.skipIf(process.platform === "win32")("record", () => {
     const script =
       'echo hi > new.txt; /bin/rm victim.txt; sh -c "rm -rf dir"; cat .env > /dev/null; export SECRET_KEY=hunter2';
     const result = await record({
+      keepWork: true,
       command: ["bash", "-c", script],
       root: dir,
       quiet: true,

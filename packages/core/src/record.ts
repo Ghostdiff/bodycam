@@ -41,6 +41,8 @@ export interface RecordOptions {
   strace?: boolean;
   /** Pipe the agent's output instead of sharing the terminal (for tests). */
   quiet?: boolean;
+  /** Keep the folder with the hooks and raw log (for debugging). */
+  keepWork?: boolean;
 }
 
 export interface RecordResult {
@@ -48,6 +50,8 @@ export interface RecordResult {
   dir: string;
   exitCode: number;
   counts: Partial<Record<EventKind, number>>;
+  /** The hooks folder; removed unless `keepWork`. */
+  work: string;
 }
 
 /** Same secret read again within this time is the same read seen twice. */
@@ -297,8 +301,8 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
     eventsFile,
     `${[header, ...sorted, footer].map((l) => JSON.stringify(l)).join("\n")}\n`,
   );
-  await rm(work, { recursive: true, force: true });
-  return { id, dir, exitCode, counts };
+  if (!options.keepWork) await rm(work, { recursive: true, force: true });
+  return { id, dir, exitCode, counts, work };
 }
 
 /** True when strace is installed and may trace our own children (no root needed). */
