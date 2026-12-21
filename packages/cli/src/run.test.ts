@@ -50,3 +50,39 @@ describe("formatSession", () => {
     expect(text).toContain("exit code 0");
   });
 });
+
+describe("undo command", () => {
+  test("asks first, and does nothing without an answer", async () => {
+    const { mkdtemp, writeFile, readFile, rm } = await import("node:fs/promises");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const { record } = await import("@ghostdiff/bodycam-core");
+    const { main } = await import("./run.js");
+    const root = await mkdtemp(path.join(os.tmpdir(), "bodycam-cli-"));
+    try {
+      await writeFile(path.join(root, "a.txt"), "before\n");
+      await new Promise((r) => setTimeout(r, 1100));
+      await record({
+        command: ["sh", "-c", "echo after > a.txt"],
+        root,
+        quiet: true,
+        watchOutside: false,
+        log: () => {},
+      });
+      const dry = await main(["undo", "--dry-run"], root);
+      expect(dry.stdout).toContain("restore   a.txt");
+      expect(dry.stdout).toContain("dry run");
+      const noTerminal = await main(["undo"], root, async () => undefined);
+      expect(noTerminal.exitCode).toBe(1);
+      expect(noTerminal.stderr).toContain("--yes");
+      const no = await main(["undo"], root, async () => false);
+      expect(no.exitCode).toBe(1);
+      expect(await readFile(path.join(root, "a.txt"), "utf8")).toBe("after\n");
+      const yes = await main(["undo"], root, async () => true);
+      expect(yes.stdout).toContain("Done: 1 change undone.");
+      expect(await readFile(path.join(root, "a.txt"), "utf8")).toBe("before\n");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }, 30_000);
+});

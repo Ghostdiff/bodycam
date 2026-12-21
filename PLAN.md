@@ -144,6 +144,42 @@ Details:
 - If `HTTPS_PROXY` is already set (company proxy), Bodycam does not replace it and says that hosts are not recorded. Chaining to the company proxy is for later.
 - Windows: shims and strace are off; Git Bash trap, files, secrets, proxy and Python work. The PowerShell shim is for step 4.
 
+## Undo (step 3, 2026-12-21)
+
+How it works:
+- `bodycam run` snapshots the project before the agent starts, then each new version of a file the agent changes. Ignored folders are skipped: `.git`, `node_modules`, `.next`, `.venv`, caches.
+- Contents go into `.bodycam/objects`, shared by all sessions:
+  - one file per object (a copy-on-write clone where the disk supports it);
+  - the many small files of a starting snapshot go into one pack file.
+- Unchanged files reuse the last session's snapshot, matched by size, times and inode.
+
+Commands:
+- `bodycam undo [session]` puts files back as they were at the start.
+- `--to 1:31.2` puts them back as they were at that moment of the timeline.
+- `--only <path>` undoes only that file or folder.
+- `--dry-run` shows what would change.
+
+Safety:
+- Undo asks before changing anything (`--yes` skips the question).
+- A file changed after the session (by you) is left alone unless `--force`.
+- Each restore writes next to the file and renames it, so a file is never half written.
+- Undos can be repeated step by step: each one records what it restored.
+
+Tested:
+- Edits, a deleted folder holding a 300 KB database, a deleted symlink, a changed file mode, an overwritten `.env`, new nested folders: the project came back byte for byte.
+- A real Claude Code session (fix a bug, delete a file, add a test file): undone byte for byte.
+- 5000 files deleted with `rm -rf`, on this Mac's slow disk:
+  - starting snapshot: 8 s the first time, about 1 s after that;
+  - recording the delete: 10 s;
+  - undo: 18 s (a plain `cp` of the same files: 41 s);
+  - result identical.
+
+Not covered yet:
+- `.git` and other ignored folders.
+- Files over 50 MB (undo lists them).
+- Files outside the project (they are recorded, not restored).
+- Old objects are never cleaned up yet (a `bodycam prune` later).
+
 ## Decisions
 
 - License: MIT
