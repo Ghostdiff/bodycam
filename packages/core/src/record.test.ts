@@ -39,7 +39,10 @@ describe.skipIf(process.platform === "win32")("record", () => {
     expect(header.command[0]).toBe("bash");
     expect(footer?.exitCode).toBe(0);
     const commands = events.filter((e) => e.kind === "command").map((e) => e.target);
-    expect(commands, `${Object.keys(process.env).sort().join(",")} BASH_ENV=${process.env.BASH_ENV} SHELLOPTS=${process.env.SHELLOPTS} POSIX=${process.env.POSIXLY_CORRECT} TMP=${process.env.TMPDIR}`).toEqual(
+    expect(
+      commands,
+      `${Object.keys(process.env).sort().join(",")} BASH_ENV=${process.env.BASH_ENV} SHELLOPTS=${process.env.SHELLOPTS} POSIX=${process.env.POSIXLY_CORRECT} TMP=${process.env.TMPDIR}`,
+    ).toEqual(
       expect.arrayContaining([
         "echo hi > new.txt",
         "/bin/rm victim.txt",
