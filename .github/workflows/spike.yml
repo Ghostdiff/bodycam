@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: 22
       - run: npm i -g pnpm@9.15.9 >/dev/null && pnpm install --frozen-lockfile >/dev/null && pnpm build >/dev/null
-      - run: node spike/debug-bash.mjs
+      - run: which strace; node spike/debug-bash.mjs
 
   windows:
     runs-on: windows-latest
