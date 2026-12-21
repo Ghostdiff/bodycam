@@ -42,7 +42,7 @@ describe.skipIf(process.platform === "win32")("record", () => {
     const commands = events.filter((e) => e.kind === "command").map((e) => e.target);
     expect(
       commands,
-      `${Object.keys(process.env).sort().join(",")} BASH_ENV=${process.env.BASH_ENV} SHELLOPTS=${process.env.SHELLOPTS} POSIX=${process.env.POSIXLY_CORRECT} TMP=${process.env.TMPDIR}`,
+      `RAW=${JSON.stringify(await readFile(path.join(result.work, "raw.log"), "utf8").catch((e) => String(e)))} BASHENV=${await readFile(path.join(result.work, "bashenv.sh"), "utf8").catch((e) => String(e))}`,
     ).toEqual(
       expect.arrayContaining([
         "echo hi > new.txt",
