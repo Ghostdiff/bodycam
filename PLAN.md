@@ -140,6 +140,7 @@ Details:
 - The same secret read seen by two layers is kept once, from the layer that knows the program.
 - On Linux with strace, shims are off (strace sees every program); strace adds deletes outside the project and connections from programs that skip the proxy.
 - **bash gotcha found in CI:** bash whose stdin is a socket (Node starts children with socketpairs) and whose `SHLVL` is below 2 thinks sshd started it, loads `~/.bashrc` and skips `BASH_ENV`, so the trap never loads. Bodycam sets `SHLVL=1` when it is missing; tested.
+- **Secret reads by access time:** macOS (like Linux `relatime`) only moves a file's access time when it is older than its last change, so a second read was missed. Bodycam sets the access time of known secret files to the year 2000 with `touch -a` at the start and after each read it sees. Contents and change time stay exactly the same (checked to the nanosecond).
 - If `HTTPS_PROXY` is already set (company proxy), Bodycam does not replace it and says that hosts are not recorded. Chaining to the company proxy is for later.
 - Windows: shims and strace are off; Git Bash trap, files, secrets, proxy and Python work. The PowerShell shim is for step 4.
 

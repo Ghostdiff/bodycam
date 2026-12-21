@@ -131,3 +131,19 @@ describe.skipIf(process.platform === "win32")("record without SHLVL", () => {
     );
   }, 30_000);
 });
+
+describe.skipIf(process.platform === "win32")("secret reads", () => {
+  test("sees a second read of a secret file in a later session", async () => {
+    const dir = await project();
+    const opts = { root: dir, quiet: true, watchOutside: false, log: () => {} } as const;
+    const first = await record({ ...opts, command: ["sh", "-c", "cat .env > /dev/null"] });
+    const second = await record({
+      ...opts,
+      command: ["sh", "-c", "sleep 0.5; cat .env > /dev/null"],
+    });
+    for (const id of [first.id, second.id]) {
+      const { events } = await readSession(dir, id);
+      expect(events.some((e) => e.kind === "fs.read" && e.target === ".env")).toBe(true);
+    }
+  }, 30_000);
+});

@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { type FSWatcher, watch } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import os from "node:os";
@@ -144,36 +145,57 @@ export interface SecretWatch {
 }
 
 /**
- * Checks known secret files for a newer last-access time. Any program that reads the
- * file moves it forward (macOS; Linux on the first read after a change), so this sees
- * reads by programs no other hook covers.
+ * Checks known secret files for a newer last-access time. Systems only move it forward
+ * when it is older than the last change (macOS, Linux `relatime`), so each file's access
+ * time is set to the year 2000 with `touch -a` when watching starts and after each read
+ * seen. Only that time is touched: not the contents, not the change time. Sees reads by
+ * programs no hook covers.
  */
 export async function watchSecrets(
   files: string[],
   onRead: (file: string) => void,
   every = 300,
 ): Promise<SecretWatch> {
-  const last = new Map<string, number>();
-  const look = async (file: string) => {
+  const armed = new Map<string, number>();
+  const arm = async (file: string) => {
     const s = await stat(file).catch(() => undefined);
     if (!s?.isFile()) return;
-    const before = last.get(file);
-    last.set(file, s.atimeMs);
-    if (before !== undefined && s.atimeMs > before && s.atimeMs > s.mtimeMs + 1) onRead(file);
+    if (s.atimeMs >= s.mtimeMs) await oldAccessTime(file);
+    const after = await stat(file).catch(() => undefined);
+    if (after) armed.set(file, after.atimeMs);
   };
-  for (const f of files) await look(f);
+  const look = async (file: string) => {
+    const s = await stat(file).catch(() => undefined);
+    const before = armed.get(file);
+    if (!s?.isFile() || before === undefined) return;
+    if (s.atimeMs > before && s.atimeMs > s.mtimeMs + 1) {
+      onRead(file);
+      await arm(file);
+    } else {
+      armed.set(file, s.atimeMs);
+    }
+  };
+  for (const f of files) await arm(f);
   const timer = setInterval(() => {
-    for (const f of last.keys()) void look(f);
+    for (const f of armed.keys()) void look(f);
   }, every);
   return {
     add: (file) => {
-      if (!last.has(file)) void look(file);
+      if (!armed.has(file)) void arm(file);
     },
     stop: async () => {
       clearInterval(timer);
-      await Promise.all([...last.keys()].map(look));
+      await Promise.all([...armed.keys()].map(look));
     },
   };
+}
+
+/** Sets only the access time (`touch -a` leaves the change time exactly as it was). */
+function oldAccessTime(file: string): Promise<void> {
+  return new Promise((resolve) => {
+    if (process.platform === "win32") return resolve();
+    execFile("touch", ["-a", "-t", "200001010000", file], () => resolve());
+  });
 }
 
 /** `.env` files directly in the project and one level down. */
