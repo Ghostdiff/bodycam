@@ -319,7 +319,7 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
   // Collect the rest and close.
   clearInterval(poll);
   await files.stop();
-  await snapshots?.close();
+  await snapshots?.close(Date.now() - started);
   await secrets.stop();
   await drain().catch(() => {});
   await ownProxy?.close();
