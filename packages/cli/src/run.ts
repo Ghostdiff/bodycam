@@ -1,11 +1,16 @@
 import { readFileSync } from "node:fs";
 import {
+  applyUndo,
   type EventKind,
   listSessions,
+  parseTime,
+  planUndo,
   readSession,
   record,
   type SessionEvent,
   type SessionFile,
+  type UndoOptions,
+  type UndoPlan,
 } from "@ghostdiff/bodycam-core";
 
 export interface RunResult {
@@ -20,7 +25,12 @@ Usage:
   bodycam run -- <agent> [args]   Record an agent session (e.g. bodycam run -- claude)
   bodycam show [session]          What happened in a session (default: the last one)
   bodycam list                    Recorded sessions in this project
-  bodycam undo                    Roll back what the agent changed (coming soon)
+  bodycam undo [session]          Put back files the agent changed, created or deleted
+      --to <m:ss>                   ...as they were at that moment of the timeline
+      --only <path>                 ...only this file or folder (repeatable)
+      --dry-run                     Show what would change, change nothing
+      --yes                         Do not ask first
+      --force                       Also overwrite files changed after the session
   bodycam --version               Print the version
 
 Recordings stay on this machine, in .bodycam/ in the project. Secret values are masked.
@@ -45,8 +55,25 @@ export function run(args: string[]): RunResult {
   return { stdout: "", stderr: `Unknown command "${first}".\n\n${HELP}`, exitCode: 1 };
 }
 
-export async function main(args: string[], cwd = process.cwd()): Promise<RunResult> {
+/** Asks a yes/no question; undefined when no one can answer (not a terminal). */
+export type Ask = (question: string) => Promise<boolean | undefined>;
+
+const askTerminal: Ask = async (question) => {
+  if (!process.stdin.isTTY) return undefined;
+  const { createInterface } = await import("node:readline/promises");
+  const rl = createInterface({ input: process.stdin, output: process.stderr });
+  const answer = await rl.question(question);
+  rl.close();
+  return /^y(es)?$/i.test(answer.trim());
+};
+
+export async function main(
+  args: string[],
+  cwd = process.cwd(),
+  ask: Ask = askTerminal,
+): Promise<RunResult> {
   const [first, ...rest] = args;
+  if (first === "undo") return undo(rest, cwd, ask);
   if (first === "run") {
     const command = rest[0] === "--" ? rest.slice(1) : rest;
     if (command.length === 0) {
@@ -86,6 +113,76 @@ export async function main(args: string[], cwd = process.cwd()): Promise<RunResu
   }
   return run(args);
 }
+
+async function undo(args: string[], cwd: string, ask: Ask): Promise<RunResult> {
+  const options: UndoOptions = {};
+  const only: string[] = [];
+  let id: string | undefined;
+  let dryRun = false;
+  let yes = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] as string;
+    if (a === "--dry-run") dryRun = true;
+    else if (a === "--yes" || a === "-y") yes = true;
+    else if (a === "--force") options.force = true;
+    else if (a === "--to") {
+      const ms = parseTime(args[++i] ?? "");
+      if (ms === undefined) return fail("--to needs a time from the timeline, like 1:31.2");
+      options.to = ms;
+    } else if (a === "--only") {
+      const p = args[++i];
+      if (!p) return fail("--only needs a path");
+      only.push(p);
+    } else if (a.startsWith("-")) return fail(`Unknown option ${a}`);
+    else id = a;
+  }
+  if (only.length > 0) options.only = only;
+  id ??= (await listSessions(cwd))[0];
+  if (!id) return fail("No sessions recorded in this project yet.");
+  let plan: UndoPlan;
+  try {
+    plan = await planUndo(cwd, id, options);
+  } catch {
+    return fail(`Session "${id}" has no snapshots (recorded without undo, or not found).`);
+  }
+  const lines = [
+    `Undo session ${id}${options.to !== undefined ? ` back to ${args[args.indexOf("--to") + 1]}` : " back to its start"}:`,
+  ];
+  for (const s of plan.steps) {
+    const verb =
+      s.action === "delete" ? "delete  " : s.was === "deleted" ? "bring back" : "restore ";
+    lines.push(`  ${verb}  ${s.path}${s.action === "delete" ? "  (the agent created it)" : ""}`);
+  }
+  for (const d of plan.missingDirs) lines.push(`  bring back  ${d}/`);
+  for (const c of plan.conflicts)
+    lines.push(`  skip      ${c}  (changed after the session; --force to overwrite)`);
+  for (const c of plan.cannot) lines.push(`  cannot    ${c}  (over 50 MB, not snapshotted)`);
+  const work = plan.steps.length + plan.missingDirs.length;
+  if (work === 0) {
+    lines.push("  nothing to undo.");
+    return {
+      stdout: `${lines.join("\n")}\n`,
+      stderr: "",
+      exitCode: plan.conflicts.length > 0 ? 1 : 0,
+    };
+  }
+  const text = `${lines.join("\n")}\n`;
+  if (dryRun) return { stdout: `${text}(dry run: nothing changed)\n`, stderr: "", exitCode: 0 };
+  if (!yes) {
+    const ok = await ask(`${text}Undo these ${work} changes? [y/N] `);
+    if (ok === undefined)
+      return { stdout: text, stderr: "Add --yes to undo without a question.\n", exitCode: 1 };
+    if (!ok) return { stdout: "", stderr: "Nothing changed.\n", exitCode: 1 };
+  }
+  await applyUndo(cwd, id, plan, options);
+  return {
+    stdout: `${yes ? text : ""}Done: ${work} ${work === 1 ? "change" : "changes"} undone.\n`,
+    stderr: "",
+    exitCode: 0,
+  };
+}
+
+const fail = (message: string): RunResult => ({ stdout: "", stderr: `${message}\n`, exitCode: 1 });
 
 const LABEL: Record<EventKind, string> = {
   command: "ran",

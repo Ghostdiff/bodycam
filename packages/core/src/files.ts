@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { type FSWatcher, watch } from "node:fs";
+import { existsSync, type FSWatcher, watch } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -7,6 +7,9 @@ import path from "node:path";
 /** Folders inside the project whose changes are not interesting. */
 const IGNORED =
   /(^|[/\\])(\.git|node_modules|\.bodycam|\.next|\.turbo|__pycache__|\.venv|\.cache)([/\\]|$)|\.DS_Store$/;
+
+/** True for paths (relative to the project) that are neither watched nor snapshotted. */
+export const isIgnored = (rel: string) => IGNORED.test(rel);
 
 /** Files in the home folder that programs write all the time. */
 const HOME_NOISE =
@@ -66,10 +69,8 @@ export async function watchFiles(
   const timers = new Map<string, NodeJS.Timeout>();
   const check = async (file: string) => {
     timers.delete(file);
-    const exists = await stat(file).then(
-      () => true,
-      () => false,
-    );
+    // existsSync makes no error object for a missing file (thousands after an rm -rf).
+    const exists = existsSync(file);
     const was = known.has(file);
     if (exists) known.add(file);
     else known.delete(file);
@@ -141,6 +142,8 @@ export function isInside(parent: string, child: string): boolean {
 export interface SecretWatch {
   /** Adds a file to check (e.g. a new `.env`). */
   add(file: string): void;
+  /** Runs `read` (Bodycam's own read of the file) without reporting it as a secret read. */
+  quiet<T>(file: string, read: () => Promise<T>): Promise<T>;
   stop(): Promise<void>;
 }
 
@@ -164,7 +167,9 @@ export async function watchSecrets(
     const after = await stat(file).catch(() => undefined);
     if (after) armed.set(file, after.atimeMs);
   };
+  const busy = new Set<string>();
   const look = async (file: string) => {
+    if (busy.has(file)) return;
     const s = await stat(file).catch(() => undefined);
     const before = armed.get(file);
     if (!s?.isFile() || before === undefined) return;
@@ -182,6 +187,17 @@ export async function watchSecrets(
   return {
     add: (file) => {
       if (!armed.has(file)) void arm(file);
+    },
+    quiet: async (file, read) => {
+      if (!armed.has(file)) return read();
+      await look(file); // report a read that happened before ours
+      busy.add(file);
+      try {
+        return await read();
+      } finally {
+        await arm(file);
+        busy.delete(file);
+      }
     },
     stop: async () => {
       clearInterval(timer);

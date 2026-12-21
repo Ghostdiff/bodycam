@@ -9,6 +9,7 @@ import {
   isSecretName,
   outsideFolders,
   projectSecretFiles,
+  type SecretWatch,
   watchFiles,
   watchSecrets,
 } from "./files.js";
@@ -25,6 +26,7 @@ import { isHarnessProcess, isWrapperCommand } from "./noise.js";
 import { startProxy } from "./proxy.js";
 import { newSessionId, sessionsDir } from "./session.js";
 import { parseShellLog } from "./shell-log.js";
+import { startSnapshots } from "./snapshot.js";
 import { parseStrace } from "./strace.js";
 
 export interface RecordOptions {
@@ -37,6 +39,8 @@ export interface RecordOptions {
   log?: (line: string) => void;
   /** Watch folders outside the project (home, ~/.ssh, …). Default: true. */
   watchOutside?: boolean;
+  /** Snapshot the project so changes can be undone. Default: true. */
+  snapshots?: boolean;
   /** Use strace on Linux when it works. Default: true. */
   strace?: boolean;
   /** Pipe the agent's output instead of sharing the terminal (for tests). */
@@ -151,16 +155,38 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
   };
   out.write(`${JSON.stringify(header)}\n`);
 
+  // Snapshot the project so `bodycam undo` can put things back.
+  let secretsRef: SecretWatch | undefined;
+  const snapshots =
+    options.snapshots === false
+      ? undefined
+      : await startSnapshots(root, dir, (file, read) =>
+          secretsRef ? secretsRef.quiet(file, read) : read(),
+        );
+  if (snapshots && snapshots.baseline.ms > 3000) {
+    note(
+      `snapshot of ${snapshots.baseline.files} files took ${(snapshots.baseline.ms / 1000).toFixed(1)} s.`,
+    );
+  }
+  if (snapshots && snapshots.baseline.skipped > 0) {
+    note(
+      `${snapshots.baseline.skipped} files over 50 MB are not snapshotted; undo cannot bring them back.`,
+    );
+  }
+
   const secrets = await watchSecrets(
     [...(await projectSecretFiles(root)), ...homeSecretFiles(home)],
     (file) => emit({ kind: "fs.read", target: show(file), source: "secrets" }),
   );
+  secretsRef = secrets;
   const files = await watchFiles(
     root,
     options.watchOutside === false ? [] : outsideFolders(home),
     (change) => {
       if (isSecretName(change.file) && change.detail !== "deleted") secrets.add(change.file);
       emit({ kind: "fs.write", target: show(change.file), source: "files", detail: change.detail });
+      if (snapshots && isInside(root, change.file))
+        void snapshots.changed(change.file, Date.now() - started);
     },
   );
 
@@ -260,6 +286,7 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
   // Collect the rest and close.
   clearInterval(poll);
   await files.stop();
+  await snapshots?.close();
   await secrets.stop();
   await drain().catch(() => {});
   await ownProxy?.close();

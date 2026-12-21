@@ -2,7 +2,16 @@ export { maskSecrets } from "./mask.js";
 export { type RecordOptions, type RecordResult, record } from "./record.js";
 export { listSessions, readSession, type SessionFile, sessionsDir } from "./session.js";
 export { parseShellLog } from "./shell-log.js";
+export { readSnapshots } from "./snapshot.js";
 export { parseStrace } from "./strace.js";
+export {
+  applyUndo,
+  parseTime,
+  planUndo,
+  type UndoOptions,
+  type UndoPlan,
+  type UndoStep,
+} from "./undo.js";
 
 /** Version of the session log format. Bump when a field changes meaning. */
 export const LOG_SCHEMA_VERSION = 1;
