@@ -42,7 +42,7 @@ describe.skipIf(process.platform === "win32")("record", () => {
     const commands = events.filter((e) => e.kind === "command").map((e) => e.target);
     expect(
       commands,
-      `PROBE=${JSON.stringify(spawnSync("bash", ["-c", "echo env=$BASH_ENV; type __bodycam_debug | head -2; trap -p; shopt -po; id"], { env: { ...process.env, BASH_ENV: path.join(result.work, "bashenv.sh"), BODYCAM_LOG: path.join(result.work, "raw.log") }, encoding: "utf8" }))} RAW=${JSON.stringify(await readFile(path.join(result.work, "raw.log"), "utf8").catch((e) => String(e)))} BASHENV=${await readFile(path.join(result.work, "bashenv.sh"), "utf8").catch((e) => String(e))}`,
+      `PROBE=${JSON.stringify(spawnSync("bash", ["-c", "echo v=$BASH_VERSION; source \"$BASH_ENV\"; type __bodycam_debug | head -1; strace -f -e trace=openat,execve bash -c true 2>&1 | grep -E 'bodycam|execve'"], { env: { ...process.env, BASH_ENV: path.join(result.work, "bashenv.sh"), BODYCAM_LOG: path.join(result.work, "raw.log") }, encoding: "utf8" }))} RAW=${JSON.stringify(await readFile(path.join(result.work, "raw.log"), "utf8").catch((e) => String(e)))} BASHENV=${await readFile(path.join(result.work, "bashenv.sh"), "utf8").catch((e) => String(e))}`,
     ).toEqual(
       expect.arrayContaining([
         "echo hi > new.txt",
