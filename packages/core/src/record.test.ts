@@ -28,7 +28,6 @@ describe.skipIf(process.platform === "win32")("record", () => {
     const script =
       'echo hi > new.txt; /bin/rm victim.txt; sh -c "rm -rf dir"; cat .env > /dev/null; export SECRET_KEY=hunter2';
     const result = await record({
-      keepWork: true,
       command: ["bash", "-c", script],
       root: dir,
       quiet: true,
@@ -40,10 +39,7 @@ describe.skipIf(process.platform === "win32")("record", () => {
     expect(header.command[0]).toBe("bash");
     expect(footer?.exitCode).toBe(0);
     const commands = events.filter((e) => e.kind === "command").map((e) => e.target);
-    expect(
-      commands,
-      `PROBE=${JSON.stringify(spawnSync("bash", ["-c", "echo v=$BASH_VERSION; source \"$BASH_ENV\"; type __bodycam_debug | head -1; strace -f -e trace=openat,execve bash -c true 2>&1 | grep -E 'bodycam|execve'"], { env: { ...process.env, BASH_ENV: path.join(result.work, "bashenv.sh"), BODYCAM_LOG: path.join(result.work, "raw.log") }, encoding: "utf8" }))} RAW=${JSON.stringify(await readFile(path.join(result.work, "raw.log"), "utf8").catch((e) => String(e)))} BASHENV=${await readFile(path.join(result.work, "bashenv.sh"), "utf8").catch((e) => String(e))}`,
-    ).toEqual(
+    expect(commands).toEqual(
       expect.arrayContaining([
         "echo hi > new.txt",
         "/bin/rm victim.txt",
@@ -114,5 +110,24 @@ describe.skipIf(process.platform === "win32")("record", () => {
       log: () => {},
     });
     expect(result.exitCode).toBe(3);
+  }, 30_000);
+});
+
+describe.skipIf(process.platform === "win32")("record without SHLVL", () => {
+  test("still loads the bash trap when stdin is a socket and SHLVL is unset", async () => {
+    const dir = await project();
+    const { SHLVL: _, ...env } = process.env;
+    const result = await record({
+      command: ["bash", "-c", "touch a.txt"],
+      root: dir,
+      env,
+      quiet: true,
+      watchOutside: false,
+      log: () => {},
+    });
+    const { events } = await readSession(dir, result.id);
+    expect(events.filter((e) => e.kind === "command").map((e) => e.target)).toContain(
+      "touch a.txt",
+    );
   }, 30_000);
 });

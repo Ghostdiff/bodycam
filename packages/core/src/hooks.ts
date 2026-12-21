@@ -87,6 +87,10 @@ trap '__bodycam_debug' DEBUG
   );
   if (base.BASH_ENV) env.BODYCAM_ORIG_BASH_ENV = base.BASH_ENV;
   env.BASH_ENV = bashEnv;
+  // A bash whose stdin is a socket (Node starts children with socketpairs) and whose
+  // SHLVL is below 2 thinks sshd started it: it loads ~/.bashrc and skips BASH_ENV.
+  // With SHLVL set, the first bash is level 2 and reads BASH_ENV as usual.
+  if (!base.SHLVL) env.SHLVL = "1";
 
   // zsh: ZDOTDIR points at our startup files, which load the user's own.
   const zdot = path.join(dir, "zsh");
