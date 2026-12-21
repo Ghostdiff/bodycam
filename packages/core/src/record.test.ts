@@ -39,7 +39,7 @@ describe.skipIf(process.platform === "win32")("record", () => {
     expect(header.command[0]).toBe("bash");
     expect(footer?.exitCode).toBe(0);
     const commands = events.filter((e) => e.kind === "command").map((e) => e.target);
-    expect(commands).toEqual(
+    expect(commands, JSON.stringify(events)).toEqual(
       expect.arrayContaining([
         "echo hi > new.txt",
         "/bin/rm victim.txt",
