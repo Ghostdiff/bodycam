@@ -13,6 +13,8 @@ import {
   watchFiles,
   watchSecrets,
 } from "./files.js";
+import type { GuardAction } from "./guard.js";
+import { type AskMode, readGuardConfig, startGuard } from "./guard-server.js";
 import { writeHooks } from "./hooks.js";
 import type {
   EventKind,
@@ -45,6 +47,11 @@ export interface RecordOptions {
   strace?: boolean;
   /** Pipe the agent's output instead of sharing the terminal (for tests). */
   quiet?: boolean;
+  /**
+   * Stop dangerous commands before they run. Default: on, with a dialog for "ask" rules.
+   * Rules can also be set in `.bodycam.json`.
+   */
+  guard?: false | { overrides?: Record<string, GuardAction>; ask?: AskMode };
 }
 
 export interface RecordResult {
@@ -115,7 +122,33 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
   const windows = process.platform === "win32";
   const useStrace = linux && options.strace !== false && straceWorks();
   const layers: EventSource[] = ["bash", "zsh", "python", "files", "secrets"];
-  const hooks = await writeHooks(work, baseEnv, !useStrace && !windows);
+  const guard =
+    options.guard === false
+      ? undefined
+      : await startGuard({
+          root,
+          overrides: { ...(await readGuardConfig(root)), ...options.guard?.overrides },
+          ask: options.guard?.ask ?? "dialog",
+          onDecision: (d) => {
+            const what = d.allowed
+              ? "allowed by you"
+              : d.how === "rule"
+                ? "blocked"
+                : `blocked (${d.how})`;
+            emit({
+              kind: "guard",
+              target: d.match,
+              source: d.source as EventSource,
+              detail: `${what}: ${d.reason}`,
+              cwd: show(d.cwd),
+            });
+            note(`${d.allowed ? "allowed" : "stopped"}: ${maskSecrets(d.match)} (${d.reason})`);
+          },
+        });
+  if (guard) layers.push("guard");
+  // With strace the shims only guard: strace already records every program.
+  const shims = windows ? false : useStrace ? (guard ? "guard" : false) : "record";
+  const hooks = await writeHooks(work, baseEnv, shims, guard?.url);
   if (!useStrace && !windows) layers.push("shim");
   const env: NodeJS.ProcessEnv = { ...baseEnv, ...hooks.env, BODYCAM_SESSION: id };
 
@@ -290,6 +323,7 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
   await secrets.stop();
   await drain().catch(() => {});
   await ownProxy?.close();
+  await guard?.close();
   if (useStrace) {
     const text = await readFile(straceOut, "utf8").catch(() => "");
     for (const e of parseStrace(text)) {

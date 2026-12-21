@@ -147,3 +147,87 @@ describe.skipIf(process.platform === "win32")("secret reads", () => {
     }
   }, 30_000);
 });
+
+describe.skipIf(process.platform === "win32")("guard", () => {
+  const hasZsh = spawnSync("zsh", ["-c", "true"]).status === 0;
+  const hasPython = spawnSync("python3", ["-c", "pass"]).status === 0;
+
+  test("stops a delete outside the project in bash, zsh, sh scripts and Python", async () => {
+    const root = await project();
+    const outside = await mkdtemp(path.join(os.homedir(), ".bodycam-guard-test-"));
+    try {
+      await writeFile(path.join(outside, "keep.txt"), "keep");
+      await mkdir(path.join(root, "build"));
+      await writeFile(path.join(root, "script.sh"), `#!/bin/sh\nrm -rf "${outside}"\n`, {
+        mode: 0o755,
+      });
+      const steps: [string, string[]][] = [
+        ["bash", ["bash", "-c", `rm -rf build && rm -rf "${outside}"; echo NOT-STOPPED`]],
+        ["script", ["sh", "-c", "./script.sh"]],
+      ];
+      if (hasZsh) steps.push(["zsh", ["zsh", "-c", `rm -rf "${outside}"; echo NOT-STOPPED`]]);
+      if (hasPython) {
+        steps.push([
+          "python",
+          ["python3", "-c", `import shutil; shutil.rmtree(${JSON.stringify(outside)})`],
+        ]);
+        steps.push([
+          "python",
+          [
+            "python3",
+            "-c",
+            `import subprocess; subprocess.run(["rm", "-rf", ${JSON.stringify(outside)}])`,
+          ],
+        ]);
+      }
+      const ids: string[] = [];
+      for (const [, command] of steps) {
+        const result = await record({
+          command,
+          root,
+          quiet: true,
+          snapshots: false,
+          guard: { ask: "block" },
+          log: () => {},
+        });
+        ids.push(result.id);
+        expect(result.exitCode, command.join(" ")).not.toBe(0);
+        expect(result.counts.guard, command.join(" ")).toBeGreaterThan(0);
+        expect(await readFile(path.join(outside, "keep.txt"), "utf8"), command.join(" ")).toBe(
+          "keep",
+        );
+      }
+      // The allowed delete inside the project went through.
+      await expect(readFile(path.join(root, "build"))).rejects.toThrow();
+      const session = await readSession(root, ids[0] as string);
+      const guard = session.events.filter((e) => e.kind === "guard");
+      expect(guard[0]?.detail).toMatch(/^blocked \(no dialog\): deletes files outside the project/);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  test("lets everyday commands run, and can be turned off", async () => {
+    const root = await project();
+    await mkdir(path.join(root, "dist"));
+    const ok = await record({
+      command: ["bash", "-c", "rm -rf dist && git --version >/dev/null && echo fine"],
+      root,
+      quiet: true,
+      snapshots: false,
+      guard: { ask: "block" },
+      log: () => {},
+    });
+    expect(ok.exitCode).toBe(0);
+    expect(ok.counts.guard ?? 0).toBe(0);
+    const off = await record({
+      command: ["bash", "-c", "rm -rf ~/.bodycam-guard-off-test-missing"],
+      root,
+      quiet: true,
+      snapshots: false,
+      guard: false,
+      log: () => {},
+    });
+    expect(off.exitCode).toBe(0);
+  }, 60_000);
+});
