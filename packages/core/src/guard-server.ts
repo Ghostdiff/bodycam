@@ -113,7 +113,9 @@ function message(d: Decision, how: string): string {
       ? ""
       : how === "denied"
         ? " The user said no."
-        : " Nobody answered the question.";
+        : how === "no dialog"
+          ? " There was no one to ask."
+          : " Nobody answered the question.";
   return `bodycam stopped this command: it ${d.reason}.${why}\n  ${d.match}\nDo not try another way. If it is really needed, ask the user to run it themselves.`;
 }
 

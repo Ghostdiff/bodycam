@@ -52,7 +52,7 @@ describe("formatSession", () => {
 });
 
 describe("undo command", () => {
-  test("asks first, and does nothing without an answer", async () => {
+  test("reports, verifies, asks first, and does nothing without an answer", async () => {
     const { mkdtemp, writeFile, readFile, rm } = await import("node:fs/promises");
     const os = await import("node:os");
     const path = await import("node:path");
@@ -70,6 +70,19 @@ describe("undo command", () => {
         log: () => {},
       });
       const dry = await main(["undo", "--dry-run"], root);
+      const report = await main(["report"], root);
+      expect(report.stdout).toContain("0 created, 1 changed, 0 deleted");
+      expect(report.stdout).toContain("sealed, unchanged since recording");
+      expect((await main(["report", "--md"], root)).stdout).toContain(
+        "| Files changed | `a.txt` |",
+      );
+      expect(
+        JSON.parse((await main(["report", "--json"], root)).stdout).report.files.changed,
+      ).toEqual(["a.txt"]);
+      expect((await main(["report", "--html"], root)).stdout).toMatch(/^<!DOCTYPE html>/);
+      expect((await main(["verify"], root)).stdout).toBe(
+        "All 1 sessions are sealed and unchanged since recording.\n",
+      );
       expect(dry.stdout).toContain("restore   a.txt");
       expect(dry.stdout).toContain("dry run");
       const noTerminal = await main(["undo"], root, async () => undefined);

@@ -44,7 +44,7 @@ export const RULES: Rule[] = [
   {
     id: "delete-outside-project",
     action: "ask",
-    reason: "deletes files outside the project (undo cannot bring them back)",
+    reason: "deletes files outside the project, which undo cannot bring back",
     test: (seg, ctx) => rmTargets(seg, ctx).some((t) => t.kind === "outside"),
   },
   {

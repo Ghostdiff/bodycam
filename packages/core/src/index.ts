@@ -1,7 +1,17 @@
+export { type Verdict, verifyAll, verifySession } from "./chain.js";
 export { checkCommand, type Decision, type GuardAction, RULES } from "./guard.js";
 export type { AskMode } from "./guard-server.js";
 export { maskSecrets } from "./mask.js";
 export { type RecordOptions, type RecordResult, record } from "./record.js";
+export {
+  buildReport,
+  type Report,
+  reportHtml,
+  reportJson,
+  reportMarkdown,
+  reportText,
+  summarize,
+} from "./report.js";
 export { listSessions, readSession, type SessionFile, sessionsDir } from "./session.js";
 export { parseShellLog } from "./shell-log.js";
 export { readSnapshots } from "./snapshot.js";
@@ -73,4 +83,6 @@ export interface SessionFooter {
   endedAt: string;
   exitCode: number;
   counts: Partial<Record<EventKind, number>>;
+  /** Head of the session sealed before this one (see chain.ts). */
+  prev?: string;
 }
