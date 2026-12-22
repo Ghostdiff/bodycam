@@ -1,8 +1,15 @@
 {
   "name": "@ghostdiff/bodycam-core",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Ghost Bodycam engine: records what AI coding agents do, guards dangerous actions, and undoes changes.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ghostdiff/bodycam.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/Ghostdiff/bodycam#readme",
+  "bugs": "https://github.com/Ghostdiff/bodycam/issues",
   "type": "module",
   "exports": {
     ".": {
@@ -11,7 +18,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22"
@@ -19,6 +27,11 @@
   "scripts": {
     "build": "tsup && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepack": "cp ../../LICENSE ."
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

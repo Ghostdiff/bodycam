@@ -161,7 +161,7 @@ req.end(body);
 `;
 
 function shimGuard(name: string): string {
-  const check = `[ -n "\${BODYCAM_GUARD:-}" ] && { "$BODYCAM_NODE" "$BODYCAM_GUARD_JS" shim "$PWD" ${name} "$@" || exit 126; }\n`;
+  const check = `[ -n "\${BODYCAM_GUARD:-}" ] && { NODE_NO_WARNINGS=1 NODE_USE_ENV_PROXY= "$BODYCAM_NODE" "$BODYCAM_GUARD_JS" shim "$PWD" ${name} "$@" || exit 126; }\n`;
   if (ALWAYS_CHECK.has(name)) {
     return `case " $* " in *[Dd]elete*|*DELETE*|*destroy*|*terminate*|*uninstall*|*remove*|*" rb "*|*" rm "*|*" down "*|*prune*|*[Dd]rop*|*DROP*|*[Tt]runcate*|*TRUNCATE*|*[Ff]lush*|*FLUSH*|*reset*|*purge*|*wipe*|*fresh*|*data-loss*|*schema:load*|*@*|*" -T "*|*upload*|*mutation*|*.env*|*id_*|*credentials*|*.pem*|*.key*|*rc" "*) ${check.trim()} ;; esac\n`;
   }
@@ -213,7 +213,7 @@ if [ -n "\${BODYCAM_ORIG_BASH_ENV:-}" ] && [ -f "$BODYCAM_ORIG_BASH_ENV" ]; then
 __bodycam_debug() {
   printf 'bash\\037%s\\037%s\\037%s\\037%s\\036' "$$" "\${EPOCHREALTIME:-}" "$PWD" "$BASH_COMMAND" >> "$BODYCAM_LOG" 2>/dev/null
   if [ -n "\${BODYCAM_GUARD:-}" ] && [[ "$BASH_COMMAND" =~ $BODYCAM_GUARD_RE ]] && [[ "$BASH_COMMAND" =~ $BODYCAM_GUARD_WORDS ]]; then
-    "$BODYCAM_NODE" "$BODYCAM_GUARD_JS" bash "$PWD" "$BASH_COMMAND" || exit 126
+    NODE_NO_WARNINGS=1 NODE_USE_ENV_PROXY= "$BODYCAM_NODE" "$BODYCAM_GUARD_JS" bash "$PWD" "$BASH_COMMAND" || exit 126
   fi
   return 0
 }
@@ -243,7 +243,7 @@ TRAPDEBUG() {
   [[ "$zsh_eval_context" == *file* ]] && return 0
   print -rn -- "zsh"$'\\x1f'"$$"$'\\x1f'"\${EPOCHREALTIME:-}"$'\\x1f'"$PWD"$'\\x1f'"$ZSH_DEBUG_CMD"$'\\x1e' >> "$BODYCAM_LOG" 2>/dev/null
   if [[ -n "\${BODYCAM_GUARD:-}" && "$ZSH_DEBUG_CMD" =~ $BODYCAM_GUARD_RE && "$ZSH_DEBUG_CMD" =~ $BODYCAM_GUARD_WORDS ]]; then
-    "$BODYCAM_NODE" "$BODYCAM_GUARD_JS" zsh "$PWD" "$ZSH_DEBUG_CMD" || exit 126
+    NODE_NO_WARNINGS=1 NODE_USE_ENV_PROXY= "$BODYCAM_NODE" "$BODYCAM_GUARD_JS" zsh "$PWD" "$ZSH_DEBUG_CMD" || exit 126
   fi
   return 0
 }

@@ -44,6 +44,17 @@ const events: SessionEvent[] = [
 ];
 
 describe("summarize", () => {
+  test("counts shell commands that a program starts", () => {
+    const run: SessionEvent[] = [
+      { kind: "process", target: "python3 agent.py", source: "recorder", at: 0 },
+      { kind: "process", target: "/bin/sh -c 'rm -rf dist && npm test'", source: "python", at: 10 },
+      { kind: "process", target: "node build.js", source: "python", at: 20 },
+    ];
+    const r = summarize({ header: header("s2"), events: run, footer }, true, { state: "sealed" });
+    expect(r.commands).toBe(1);
+    expect(r.programs).toEqual(["node", "npm", "python3", "rm"]);
+  });
+
   test("turns a timeline into one page", () => {
     const r = summarize({ header: header("s1"), events, footer }, true, { state: "sealed" });
     expect(r.commands).toBe(1);

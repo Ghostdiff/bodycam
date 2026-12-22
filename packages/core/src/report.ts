@@ -134,7 +134,12 @@ export function summarize(
         break;
       case "process":
         // Shells already counted the commands they ran.
-        if (e.source !== "bash" && e.source !== "zsh") count(e.target.split(/\s+/)[0]);
+        if (e.source === "bash" || e.source === "zsh") break;
+        // `sh -c '…'` started by a program (Python's subprocess, Node's exec) is a command.
+        if (e.source !== "recorder" && /^(\S*\/)?(sh|bash|zsh|dash) -c /.test(e.target)) {
+          commands++;
+          for (const seg of segments(e.target)) count(seg.argv[0]);
+        } else count(e.target.split(/\s+/)[0]);
         break;
       case "fs.write":
         if (isOutside(e.target)) outside.add(e.target);
