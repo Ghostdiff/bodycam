@@ -8,3 +8,5 @@ coverage/
 .env.*
 .bodycam/
 scenarios/.work/
+packages/*/README.md
+packages/*/LICENSE

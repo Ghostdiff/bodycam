@@ -1,0 +1,38 @@
+name: Release
+
+# Publishes both packages to npm when a version tag (v0.1.0, …) is pushed.
+# Needs the NPM_TOKEN secret. Run the tests first: CI must be green on the tagged commit.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  id-token: write # npm provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test
+      - name: Tag matches package versions
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          for p in packages/core packages/cli; do
+            test "$(node -p "require('./$p/package.json').version")" = "$v" || { echo "$p is not $v"; exit 1; }
+          done
+      - run: pnpm --filter @ghostdiff/bodycam-core publish --no-git-checks
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: pnpm --filter bodycam publish --no-git-checks
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

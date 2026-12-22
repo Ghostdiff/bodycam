@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, type FSWatcher, watch } from "node:fs";
+import { existsSync, type FSWatcher, lstatSync, watch } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -67,11 +67,24 @@ export async function watchFiles(
     for (const name of await readdir(dir).catch(() => [])) known.add(path.join(dir, name));
   }
   const timers = new Map<string, NodeJS.Timeout>();
+  const started = Date.now();
+  // Size and change time of each file seen changing, to skip changes of only its times or
+  // rights (on Linux, resetting a secret file's access time fires the watcher).
+  const keys = new Map<string, string>();
   const check = async (file: string) => {
     timers.delete(file);
     // existsSync makes no error object for a missing file (thousands after an rm -rf).
     const exists = existsSync(file);
     const was = known.has(file);
+    if (exists && was) {
+      const s = lstatSync(file, { throwIfNoEntry: false });
+      if (s?.isFile()) {
+        const key = `${s.size}:${s.mtimeMs}`;
+        const before = keys.get(file);
+        keys.set(file, key);
+        if (before === undefined ? s.mtimeMs < started : before === key) return;
+      }
+    }
     if (exists) known.add(file);
     else known.delete(file);
     if (!exists && !was) return; // created and deleted again within the burst

@@ -1,6 +1,6 @@
 {
   "name": "bodycam",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "A bodycam for your AI agent: see what it really did, stop it before damage, undo it.",
   "keywords": [
     "ai-agents",
@@ -12,12 +12,21 @@
     "undo"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ghostdiff/bodycam.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/Ghostdiff/bodycam#readme",
+  "bugs": "https://github.com/Ghostdiff/bodycam/issues",
   "type": "module",
   "bin": {
     "bodycam": "./dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22"
@@ -25,9 +34,14 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepack": "sed -e 's#\"docs/#\"https://raw.githubusercontent.com/Ghostdiff/bodycam/main/docs/#g' -e 's#(scenarios/#(https://github.com/Ghostdiff/bodycam/blob/main/scenarios/#g' ../../README.md > README.md && cp ../../LICENSE ."
   },
   "dependencies": {
     "@ghostdiff/bodycam-core": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

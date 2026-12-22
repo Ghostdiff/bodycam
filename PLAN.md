@@ -248,6 +248,21 @@ Found and fixed: `find . -name '*.tmp' -delete` was taken as deleting the whole 
 
 Seen, not fixed: on Node 22, `NODE_USE_ENV_PROXY` makes every Node program print an "EnvHttpProxyAgent is experimental" warning. Hiding it needs `--disable-warning` in `NODE_OPTIONS`, which older Node versions refuse to start with.
 
+## Launch prep (step 7, 2026-12-22)
+
+- README rewritten for users: banner, demo GIF, quick start, layers, guard rules, undo, report, tests, limits, privacy.
+- Demo GIF: `demo/agent.py` is a scripted agent that runs each step in its own shell, like real agents. The *Demo GIF* workflow films `demo/demo.tape` with vhs and prints the recorded timeline.
+- npm:
+  - `bodycam` and `@ghostdiff/bodycam-core` are at 0.1.0. The packed tarballs, installed in an empty folder, ran a full record, guard, report and undo session.
+  - The *Release* workflow publishes both on a `v*` tag; it needs the `NPM_TOKEN` secret.
+- Found while filming the demo on Linux, all fixed:
+  - Resetting a secret file's access time fired the file watcher (on Linux it changes the ctime), so `.env` showed as "changed" every 0.2 s. The watcher now skips changes where size and mtime stay the same.
+  - Public certificate bundles (`/usr/lib/ssl/cert.pem`, certifi, …) were listed as secret reads.
+  - A Python agent's commands showed as "Commands 0"; strace then counted them twice. `sh -c` started by a program now counts as one command.
+  - The end-of-session line now uses the report's numbers.
+  - The guard client no longer prints Node 22's proxy warning.
+- Not done (needs the owner): npm account and token, the tag, posts. Drafts are outside the repo.
+
 ## Decisions
 
 - License: MIT
