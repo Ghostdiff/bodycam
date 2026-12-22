@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { record } from "./record.js";
-import { readSnapshots } from "./snapshot.js";
+import { readSnapshots, startSnapshots } from "./snapshot.js";
 import { applyUndo, parseTime, planUndo } from "./undo.js";
 
 let root = "";
@@ -115,6 +115,32 @@ describe.skipIf(process.platform === "win32")("undo", () => {
     );
     expect(text).not.toContain('"fs.read"');
   }, 30_000);
+});
+
+describe("snapshots", () => {
+  test("a change the watcher missed is found when the session ends", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "bodycam-sweep-"));
+    try {
+      await mkdir(path.join(dir, ".bodycam", "sessions", "s"), { recursive: true });
+      await writeFile(path.join(dir, "keep.txt"), "keep");
+      await writeFile(path.join(dir, "gone.txt"), "gone");
+      await writeFile(path.join(dir, "edit.txt"), "v1");
+      const snaps = await startSnapshots(dir, path.join(dir, ".bodycam", "sessions", "s"));
+      // Nobody calls snapshots.changed(): as if the watcher saw nothing.
+      await rm(path.join(dir, "gone.txt"));
+      await writeFile(path.join(dir, "edit.txt"), "version two");
+      await writeFile(path.join(dir, "new.txt"), "new");
+      await snaps.close(1234);
+      const { versions } = await readSnapshots(path.join(dir, ".bodycam", "sessions", "s"));
+      const byPath = Object.fromEntries(versions.map((v) => [v.path, v]));
+      expect(Object.keys(byPath).sort()).toEqual(["edit.txt", "gone.txt", "new.txt"]);
+      expect(byPath["gone.txt"]?.state).toBeUndefined();
+      expect(byPath["edit.txt"]?.state?.hash).toBeDefined();
+      expect(byPath["new.txt"]?.at).toBe(1234);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("parseTime", () => {

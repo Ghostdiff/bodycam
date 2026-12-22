@@ -1,3 +1,5 @@
+export { checkCommand, type Decision, type GuardAction, RULES } from "./guard.js";
+export type { AskMode } from "./guard-server.js";
 export { maskSecrets } from "./mask.js";
 export { type RecordOptions, type RecordResult, record } from "./record.js";
 export { listSessions, readSession, type SessionFile, sessionsDir } from "./session.js";
@@ -30,7 +32,16 @@ export type EventKind =
 
 /** Which way of watching saw the event. */
 export type EventSource =
-  "bash" | "zsh" | "shim" | "python" | "strace" | "files" | "secrets" | "proxy" | "recorder";
+  | "bash"
+  | "zsh"
+  | "shim"
+  | "python"
+  | "strace"
+  | "files"
+  | "secrets"
+  | "proxy"
+  | "recorder"
+  | "guard";
 
 export interface SessionEvent {
   /** Milliseconds since the session started. */

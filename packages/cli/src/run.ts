@@ -1,10 +1,13 @@
 import { readFileSync } from "node:fs";
 import {
+  type AskMode,
   applyUndo,
   type EventKind,
+  type GuardAction,
   listSessions,
   parseTime,
   planUndo,
+  RULES,
   readSession,
   record,
   type SessionEvent,
@@ -23,6 +26,10 @@ const HELP = `bodycam — a bodycam for your AI agent
 
 Usage:
   bodycam run -- <agent> [args]   Record an agent session (e.g. bodycam run -- claude)
+      --no-guard                    Do not stop dangerous commands, only record them
+      --no-undo                     Do not snapshot files (undo will not work)
+      --ask=block                   Block "ask" commands without showing a dialog
+      --allow <rule>                Let a guard rule through (repeatable)
   bodycam show [session]          What happened in a session (default: the last one)
   bodycam list                    Recorded sessions in this project
   bodycam undo [session]          Put back files the agent changed, created or deleted
@@ -32,6 +39,9 @@ Usage:
       --yes                         Do not ask first
       --force                       Also overwrite files changed after the session
   bodycam --version               Print the version
+
+Guard rules can also be set per project in .bodycam.json:
+  { "guard": { "infra-destroy": "allow", "package-publish": "block" } }
 
 Recordings stay on this machine, in .bodycam/ in the project. Secret values are masked.
 `;
@@ -75,7 +85,31 @@ export async function main(
   const [first, ...rest] = args;
   if (first === "undo") return undo(rest, cwd, ask);
   if (first === "run") {
-    const command = rest[0] === "--" ? rest.slice(1) : rest;
+    const overrides: Record<string, GuardAction> = {};
+    let guard = true;
+    let snapshots = true;
+    let askMode: AskMode = "dialog";
+    let i = 0;
+    for (; i < rest.length; i++) {
+      const a = rest[i] as string;
+      if (a === "--") {
+        i++;
+        break;
+      }
+      if (a === "--no-guard") guard = false;
+      else if (a === "--no-undo") snapshots = false;
+      else if (a === "--ask=block") askMode = "block";
+      else if (a === "--ask=dialog") askMode = "dialog";
+      else if (a === "--allow" && rest[i + 1]) {
+        const id = rest[++i] as string;
+        if (!RULES.some((r) => r.id === id)) {
+          return fail(`Unknown guard rule "${id}". Rules: ${RULES.map((r) => r.id).join(", ")}`);
+        }
+        overrides[id] = "allow";
+      } else if (a.startsWith("-")) return fail(`Unknown option "${a}" for run.`);
+      else break;
+    }
+    const command = rest.slice(i);
     if (command.length === 0) {
       return {
         stdout: "",
@@ -83,11 +117,17 @@ export async function main(
         exitCode: 1,
       };
     }
-    const result = await record({ command, root: cwd });
+    const result = await record({
+      command,
+      root: cwd,
+      snapshots,
+      guard: guard ? { overrides, ask: askMode } : false,
+    });
     const c = result.counts;
     const summary =
       `bodycam: recorded ${c.command ?? 0} commands, ${c.process ?? 0} programs, ${c["fs.write"] ?? 0} file changes, ` +
-      `${c["fs.read"] ?? 0} secret reads, ${c.network ?? 0} network contacts.\n` +
+      `${c["fs.read"] ?? 0} secret reads, ${c.network ?? 0} network contacts` +
+      `${c.guard ? `, ${c.guard} dangerous commands caught` : ""}.\n` +
       `bodycam: see it with: bodycam show ${result.id}\n`;
     return { stdout: "", stderr: summary, exitCode: result.exitCode };
   }

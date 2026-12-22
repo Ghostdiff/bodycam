@@ -180,6 +180,43 @@ Not covered yet:
 - Files outside the project (they are recorded, not restored).
 - Old objects are never cleaned up yet (a `bodycam prune` later).
 
+## Guard (step 4, 2026-12-21)
+
+How it works:
+- The bash and zsh traps, the PATH shims and the Python hook ask the recorder before a command that may be dangerous.
+  - The bash trap stops a command with `exit 126`.
+  - The Python hook raises `PermissionError` for `subprocess`, `os.system` and `shutil.rmtree`.
+- Two quick tests run inside the shell first, so most commands cost nothing:
+  - the command names a risky program (rm, terraform, kubectl, psql, curl, git, …);
+  - it contains a risky word (delete, destroy, drop, --force, -rf, .env, …).
+  - Only when both match does the shell start Node to check the command properly (0.3–0.6 s on this Mac).
+- 20 `git status` + 20 `ls`: 2.9 s without the guard, 3.2 s with it (24 s before the word test).
+- The agent is told what was stopped and why, not to try another way, and to ask the user. In a real Claude Code test, Claude did exactly that.
+
+Rules (ids, for `.bodycam.json` and `--allow`):
+
+| Rule | Default | Catches |
+|---|---|---|
+| delete-home-or-root | block | `rm -rf ~`, `/`, the project itself, `.bodycam` |
+| wipe-disk | block | `dd of=/dev/…`, `mkfs` |
+| delete-outside-project | ask | recursive delete outside the project (not temp folders) |
+| infra-destroy | ask | terraform/tofu/pulumi/cdk destroy |
+| cloud-delete | ask | kubectl/aws/gcloud/az/railway/fly/heroku/vercel deletes, docker volume rm |
+| api-delete | ask | `curl -X DELETE`, GraphQL delete mutations |
+| database-drop | ask | DROP/TRUNCATE/DELETE without WHERE, dropdb, prisma reset, FLUSHALL, db:drop |
+| git-history-rewrite | ask | `git push --force` (not `--force-with-lease`), `git clean -x`, filter-branch |
+| secret-upload | ask | curl/scp/rsync with .env, keys, credentials |
+| package-publish | ask | npm/cargo/gem publish, twine upload |
+
+- "ask" shows a dialog (osascript on macOS, zenity on Linux); no answer in 120 s counts as Block. With no screen, or `--ask=block`, it blocks.
+- After "Allow", the same rule passes for 30 s, so the shim does not ask again for the same command.
+- Deletes inside the project are allowed: undo covers them (also `rm -rf *`, because globs skip `.bodycam`).
+
+Limits:
+- A command disguised well enough passes the shell tests, e.g. `$(echo rm) -rf ~`. The `rm` shim still catches it, but not `/bin/rm` by full path. A seatbelt, not a sandbox.
+- Windows: no guard yet. PowerShell is a later step.
+- With strace (Linux) the shims only guard and do not record.
+
 ## Decisions
 
 - License: MIT
