@@ -126,6 +126,8 @@ export function summarize(
   const stopped: Report["stopped"] = [];
   const allowed: Report["allowed"] = [];
   let commands = 0;
+  // A shell start seen by two layers (Python and strace) within half a second counts once.
+  const shellStarts = new Map<string, number>();
   for (const e of events) {
     switch (e.kind) {
       case "command":
@@ -137,6 +139,13 @@ export function summarize(
         if (e.source === "bash" || e.source === "zsh") break;
         // `sh -c '…'` started by a program (Python's subprocess, Node's exec) is a command.
         if (e.source !== "recorder" && /^(\S*\/)?(sh|bash|zsh|dash) -c /.test(e.target)) {
+          const key = e.target
+            .replace(/^\S*\//, "")
+            .replace(/['"\\]/g, "")
+            .replace(/\s+/g, " ");
+          const seen = shellStarts.get(key);
+          shellStarts.set(key, e.at);
+          if (seen !== undefined && Math.abs(e.at - seen) < 500) break;
           commands++;
           for (const seg of segments(e.target)) count(seg.argv[0]);
         } else count(e.target.split(/\s+/)[0]);

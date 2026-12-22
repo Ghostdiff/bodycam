@@ -52,6 +52,8 @@ describe.skipIf(process.platform === "win32")("record", () => {
       expect.arrayContaining(["created new.txt", "deleted victim.txt", "deleted dir"]),
     );
     expect(events.some((e) => e.kind === "fs.read" && e.target === ".env")).toBe(true);
+    // Resetting the access time of .env (to spot the next read) is not a change.
+    expect(files).not.toContain("changed .env");
     // The nested rm is seen even though no shell trap ran it at the top level.
     expect(events.some((e) => e.kind === "process" && /^rm -rf (\S*\/)?dir$/.test(e.target))).toBe(
       true,
