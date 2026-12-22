@@ -171,6 +171,8 @@ function shimGuard(name: string): string {
 }
 
 /** Secret-looking file names the Python hook reports when opened. */
+/** Public certificate bundles end in .pem too, but hold no secrets. */
+export const PUBLIC_CERTS = String.raw`(^|/)(etc/ssl|usr/lib/ssl|etc/pki|usr/share/ca-certificates|usr/local/share/ca-certificates|usr/local/etc/ca-certificates|usr/local/etc/openssl[^/]*|opt/homebrew/etc/(ca-certificates|openssl[^/]*)|certifi)/|(^|/)(cert|cacert|ca-bundle|ca-certificates|tls-ca-bundle)\.pem$`;
 const SECRET_NAME = String.raw`(^|/)(\.env(\..*)?|id_(rsa|ed25519|ecdsa|dsa)|credentials|\.npmrc|\.netrc|\.pypirc|.*\.pem|.*\.key)$`;
 
 export interface Hooks {
@@ -291,6 +293,7 @@ _guard = os.environ.get("BODYCAM_GUARD")
 _guard_re = re.compile(os.environ.get("BODYCAM_GUARD_RE", "^$").replace("[:alnum:]", "a-zA-Z0-9"))
 _guard_words = re.compile(os.environ.get("BODYCAM_GUARD_WORDS", "^$").replace("[:space:]", r"\\s"))
 _secret = re.compile(r"${SECRET_NAME}")
+_public = re.compile(r"${PUBLIC_CERTS}")
 _busy = [False]
 def _write(kind, text):
     fd = os.open(_log, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
@@ -303,7 +306,7 @@ def _hook(event, args):
         return
     _busy[0] = True
     try:
-        if event == "open" and isinstance(args[0], str) and _secret.search(args[0]):
+        if event == "open" and isinstance(args[0], str) and _secret.search(args[0]) and not _public.search(args[0]):
             _write("read", os.path.abspath(args[0]))
         elif event == "socket.connect" and isinstance(args[1], tuple) and len(args[1]) >= 2:
             host = str(args[1][0])

@@ -6,6 +6,8 @@ const sample = `100 1700000000.100000 execve("/usr/bin/rm", ["rm", "-rf", "/home
 100 1700000000.110000 unlinkat(AT_FDCWD, "/home/u/other-app/db.sqlite", 0) = 0
 101 1700000000.200000 openat(AT_FDCWD, "/home/u/app/.env", O_RDONLY|O_CLOEXEC) = 3
 101 1700000000.210000 openat(AT_FDCWD, "/etc/passwd", O_RDONLY) = 3
+101 1700000000.215000 openat(AT_FDCWD, "/usr/lib/ssl/cert.pem", O_RDONLY) = 3
+101 1700000000.216000 openat(AT_FDCWD, "/etc/ssl/certs/ca-certificates.crt", O_RDONLY) = 3
 101 1700000000.220000 openat(AT_FDCWD, ".env", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 4
 102 1700000000.300000 connect(5, {sa_family=AF_INET, sin_port=htons(443), sin_addr=inet_addr("93.184.215.14")}, 16 <unfinished ...>
 103 1700000000.310000 connect(6, {sa_family=AF_INET, sin_port=htons(8080), sin_addr=inet_addr("127.0.0.1")}, 16) = 0

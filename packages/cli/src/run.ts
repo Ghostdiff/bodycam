@@ -133,11 +133,13 @@ export async function main(
       snapshots,
       guard: guard ? { overrides, ask: askMode } : false,
     });
-    const c = result.counts;
+    const r = await buildReport(cwd, result.id);
+    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+    const changed = r.files.created.length + r.files.changed.length + r.files.deleted.length;
     const summary =
-      `bodycam: recorded ${c.command ?? 0} commands, ${c.process ?? 0} programs, ${c["fs.write"] ?? 0} file changes, ` +
-      `${c["fs.read"] ?? 0} secret reads, ${c.network ?? 0} network contacts` +
-      `${c.guard ? `, ${c.guard} dangerous commands caught` : ""}.\n` +
+      `bodycam: ${plural(r.commands, "command")}, ${plural(changed, "file")} changed, ` +
+      `${plural(r.secrets.length, "secret")} read, ${plural(r.network.length, "host")} contacted` +
+      `${r.stopped.length ? `, ${plural(r.stopped.length, "dangerous command")} stopped` : ""}.\n` +
       `bodycam: see it with: bodycam report ${result.id}\n`;
     return { stdout: "", stderr: summary, exitCode: result.exitCode };
   }

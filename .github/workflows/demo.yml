@@ -27,3 +27,5 @@ jobs:
         with:
           name: demo
           path: demo.gif
+      - name: Show the recorded timeline
+        run: cd ~/bodycam-demo/app && node "$GITHUB_WORKSPACE/packages/cli/dist/cli.js" show

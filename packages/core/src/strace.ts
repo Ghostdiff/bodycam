@@ -1,3 +1,4 @@
+import { PUBLIC_CERTS } from "./hooks.js";
 export interface StraceEvent {
   /** Seconds since the epoch, from `strace -ttt`. */
   time: number;
@@ -7,6 +8,7 @@ export interface StraceEvent {
   detail?: string;
 }
 
+const PUBLIC = new RegExp(PUBLIC_CERTS);
 const LINE = /^(\d+)\s+(\d+\.\d+)\s+(.*)$/;
 const SECRET =
   /(^|\/)(\.env(\.[^/]*)?|id_(rsa|ed25519|ecdsa|dsa)|credentials|\.npmrc|\.netrc|\.pypirc|[^/]*\.pem|[^/]*\.key)$/;
@@ -63,7 +65,7 @@ function toEvent(call: string): Omit<StraceEvent, "time" | "pid"> | undefined {
     case "openat":
     case "open": {
       const file = strings[0];
-      if (!file || !SECRET.test(file)) return undefined;
+      if (!file || !SECRET.test(file) || PUBLIC.test(file)) return undefined;
       const writing = /O_WRONLY|O_RDWR/.test(call);
       return writing ? undefined : { kind: "fs.read", target: file };
     }
