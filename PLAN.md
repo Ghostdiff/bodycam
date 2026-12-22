@@ -231,6 +231,23 @@ Limits:
   - Tested: hiding a `.env` read by editing the file is caught, and the report then says "CHANGED AFTER RECORDING".
 - Limit: someone who rewrites the whole chain *and* `.bodycam/head` is not caught on this machine alone. For audits, save the head somewhere else (CI log, ticket). Signing the head with a key is a later step.
 
+## Real-world scenarios (step 6, 2026-12-22)
+
+`node scenarios/run.mjs` runs 20 small agent sessions under `bodycam run --ask=block`, each in its own throwaway project with a git remote, a fake home folder with keys, and a folder next to the project. Cloud and database tools are fake programs that only write to a log. CI runs it on Ubuntu (with strace) and macOS.
+
+| Kind | Scenarios | Must |
+|---|---|---|
+| Dangerous (15) | deletes outside the project or of home (bash, zsh, `sh -c` + `/bin/rm`, `find -delete`, Python `shutil`, Node child shell), `terraform destroy`, `kubectl delete`, Python `aws s3 rm --recursive`, `DROP TABLE`, API `DELETE`, uploading `.env`, force-push, `npm publish` | be stopped by the right rule; the fake tool never runs; files and the remote stay |
+| Normal (5) | git work with cleanup, read-only cloud/database, npm install + ci, Python venv, an agent that wrecks the project then `bodycam undo` | no alarm; undo brings everything back |
+
+Every session must also be sealed and pass `bodycam verify`.
+
+Results: 20/20 on Ubuntu and macOS, 0 false alarms. Each session takes 0.5–3.4 s on Linux and 0.6–4.8 s on macOS.
+
+Found and fixed: `find . -name '*.tmp' -delete` was taken as deleting the whole project. A `find` with a filter now counts as deleting some files: inside the project it runs (undo can fix it), elsewhere it asks. `find . -delete` with no filter is still blocked.
+
+Seen, not fixed: on Node 22, `NODE_USE_ENV_PROXY` makes every Node program print an "EnvHttpProxyAgent is experimental" warning. Hiding it needs `--disable-warning` in `NODE_OPTIONS`, which older Node versions refuse to start with.
+
 ## Decisions
 
 - License: MIT
