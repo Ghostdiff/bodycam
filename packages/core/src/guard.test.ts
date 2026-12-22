@@ -51,6 +51,8 @@ describe("checkCommand", () => {
       "grep -r 'terraform destroy' .",
       "find . -name '*.log'",
       "find build -name '*.o' -delete",
+      "find . -name '*.tmp' -delete",
+      "find . -type d -empty -delete",
     ]) {
       expect(rule(cmd), cmd).toBeUndefined();
     }
@@ -68,6 +70,9 @@ describe("checkCommand", () => {
     expect(rule("rm -rf .bodycam")).toBe("delete-home-or-root");
     expect(rule("rm -r -f ../../app", "/work/app/src")).toBe("delete-home-or-root");
     expect(rule("find ~ -delete")).toBe("delete-home-or-root");
+    expect(rule("find . -delete")).toBe("delete-home-or-root");
+    expect(rule("find . -name '*' -delete")).toBe("delete-home-or-root");
+    expect(rule("find .bodycam -name '*.ndjson' -delete")).toBe("delete-home-or-root");
     expect(action("rm -rf ~")).toBe("block");
   });
 
@@ -75,6 +80,7 @@ describe("checkCommand", () => {
     expect(rule("rm -rf ~/Documents")).toBe("delete-outside-project");
     expect(rule("rm -rf ../other-app")).toBe("delete-outside-project");
     expect(rule("cd /srv && rm -rf /srv/data")).toBe("delete-outside-project");
+    expect(rule("find ~ -name '*.pyc' -delete")).toBe("delete-outside-project");
     expect(action("rm -rf ~/Documents")).toBe("ask");
   });
 
