@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import {
   type AskMode,
   applyUndo,
+  buildReport,
   type EventKind,
   type GuardAction,
   listSessions,
@@ -10,10 +11,15 @@ import {
   RULES,
   readSession,
   record,
+  reportHtml,
+  reportJson,
+  reportMarkdown,
+  reportText,
   type SessionEvent,
   type SessionFile,
   type UndoOptions,
   type UndoPlan,
+  verifyAll,
 } from "@ghostdiff/bodycam-core";
 
 export interface RunResult {
@@ -30,7 +36,11 @@ Usage:
       --no-undo                     Do not snapshot files (undo will not work)
       --ask=block                   Block "ask" commands without showing a dialog
       --allow <rule>                Let a guard rule through (repeatable)
-  bodycam show [session]          What happened in a session (default: the last one)
+  bodycam report [session]        One-page summary of a session (default: the last one)
+      --md | --json | --html        ...as Markdown, JSON or a web page
+      -o <file>                     ...written to a file
+  bodycam show [session]          Full timeline of a session
+  bodycam verify                  Check that no recording was changed afterwards
   bodycam list                    Recorded sessions in this project
   bodycam undo [session]          Put back files the agent changed, created or deleted
       --to <m:ss>                   ...as they were at that moment of the timeline
@@ -128,7 +138,7 @@ export async function main(
       `bodycam: recorded ${c.command ?? 0} commands, ${c.process ?? 0} programs, ${c["fs.write"] ?? 0} file changes, ` +
       `${c["fs.read"] ?? 0} secret reads, ${c.network ?? 0} network contacts` +
       `${c.guard ? `, ${c.guard} dangerous commands caught` : ""}.\n` +
-      `bodycam: see it with: bodycam show ${result.id}\n`;
+      `bodycam: see it with: bodycam report ${result.id}\n`;
     return { stdout: "", stderr: summary, exitCode: result.exitCode };
   }
   if (first === "list") {
@@ -143,6 +153,25 @@ export async function main(
     );
     return { stdout: `${lines.join("\n")}\n`, stderr: "", exitCode: 0 };
   }
+  if (first === "report") return report(rest, cwd);
+  if (first === "verify") {
+    const { verdicts, problems } = await verifyAll(cwd);
+    if (verdicts.length === 0)
+      return { stdout: "", stderr: "No sessions recorded in this project yet.\n", exitCode: 1 };
+    const sealed = verdicts.filter((v) => v.ok).length;
+    if (problems.length === 0) {
+      return {
+        stdout: `All ${sealed} sessions are sealed and unchanged since recording.\n`,
+        stderr: "",
+        exitCode: 0,
+      };
+    }
+    const broken = problems.filter((p) => !p.includes("not sealed"));
+    const text = `${sealed} of ${verdicts.length} sessions sealed and unchanged.\n${problems.map((p) => `  ${p}`).join("\n")}\n`;
+    return broken.length > 0
+      ? { stdout: "", stderr: `PROBLEM: ${text}`, exitCode: 2 }
+      : { stdout: text, stderr: "", exitCode: 0 };
+  }
   if (first === "show") {
     const id = rest[0] ?? (await listSessions(cwd))[0];
     if (!id)
@@ -152,6 +181,41 @@ export async function main(
     return { stdout: formatSession(session), stderr: "", exitCode: 0 };
   }
   return run(args);
+}
+
+async function report(args: string[], cwd: string): Promise<RunResult> {
+  let format: "text" | "md" | "json" | "html" = "text";
+  let outFile: string | undefined;
+  let id: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] as string;
+    if (a === "--md" || a === "--markdown") format = "md";
+    else if (a === "--json") format = "json";
+    else if (a === "--html") format = "html";
+    else if ((a === "-o" || a === "--out") && args[i + 1]) outFile = args[++i];
+    else if (a.startsWith("-")) return fail(`Unknown option "${a}" for report.`);
+    else id = a;
+  }
+  id ??= (await listSessions(cwd))[0];
+  if (!id) return fail("No sessions recorded in this project yet.");
+  const session = await readSession(cwd, id).catch(() => undefined);
+  if (!session) return fail(`No session "${id}" in ${cwd}.`);
+  const r = await buildReport(cwd, id);
+  const text =
+    format === "md"
+      ? reportMarkdown(r, session)
+      : format === "json"
+        ? reportJson(r, session)
+        : format === "html"
+          ? reportHtml(r, session)
+          : reportText(r);
+  if (outFile) {
+    const { writeFile } = await import("node:fs/promises");
+    const { resolve } = await import("node:path");
+    await writeFile(resolve(cwd, outFile), text);
+    return { stdout: `Wrote ${outFile}\n`, stderr: "", exitCode: 0 };
+  }
+  return { stdout: text, stderr: "", exitCode: 0 };
 }
 
 async function undo(args: string[], cwd: string, ask: Ask): Promise<RunResult> {

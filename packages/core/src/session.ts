@@ -35,7 +35,11 @@ export async function readSession(root: string, id: string): Promise<SessionFile
   const lines = text
     .split("\n")
     .filter(Boolean)
-    .map((l) => JSON.parse(l) as Record<string, unknown>);
+    .map((l) => {
+      // The seal (`h`) is for `bodycam verify`, not for readers.
+      const { h: _seal, ...rest } = JSON.parse(l) as Record<string, unknown>;
+      return rest;
+    });
   const [header, ...rest] = lines;
   if (!header || header.schema === undefined) throw new Error(`Session ${id} has no header line.`);
   const last = rest.at(-1);

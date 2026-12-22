@@ -3,6 +3,7 @@ import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, open, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { readHead, seal, writeHead } from "./chain.js";
 import {
   homeSecretFiles,
   isInside,
@@ -352,12 +353,13 @@ export async function record(options: RecordOptions): Promise<RecordResult> {
   // Rewrite in time order (strace events arrive at the end).
   const counts: Partial<Record<EventKind, number>> = {};
   for (const e of events) counts[e.kind] = (counts[e.kind] ?? 0) + 1;
-  const footer: SessionFooter = { endedAt: new Date().toISOString(), exitCode, counts };
+  // Sealed: each line carries a hash of the one before, and the session follows the last one.
+  const prev = await readHead(root);
+  const footer: SessionFooter = { endedAt: new Date().toISOString(), exitCode, counts, prev };
   const sorted = [...events].sort((a, b) => a.at - b.at);
-  await writeFile(
-    eventsFile,
-    `${[header, ...sorted, footer].map((l) => JSON.stringify(l)).join("\n")}\n`,
-  );
+  const sealed = seal([header, ...sorted, footer], prev);
+  await writeFile(eventsFile, sealed.text);
+  await writeHead(root, id, sealed.head);
   await rm(work, { recursive: true, force: true });
   return { id, dir, exitCode, counts };
 }

@@ -217,6 +217,20 @@ Limits:
 - Windows: no guard yet. PowerShell is a later step.
 - With strace (Linux) the shims only guard and do not record.
 
+## Report (step 5, 2026-12-21)
+
+- `bodycam report [session]`: one page in the terminal.
+  - Commands, programs, files created/changed/deleted, files changed outside the project, secrets read, network hosts, commands stopped or allowed.
+  - Also whether the log is sealed, and the undo command.
+- `--md` (for pull requests and tickets), `--json` (for other tools), `--html` (one self-contained page with a filterable timeline, light and dark); `-o file` writes it.
+- Sealed log:
+  - When a session ends, each line of `events.ndjson` gets `h` = sha256(previous `h` + the line).
+  - The first line follows the last session's head, kept in `.bodycam/head`, so all sessions form one chain.
+- `bodycam verify` checks every session and the links between them.
+  - It finds a changed line, a removed line, a removed session in the middle, and a removed newest session.
+  - Tested: hiding a `.env` read by editing the file is caught, and the report then says "CHANGED AFTER RECORDING".
+- Limit: someone who rewrites the whole chain *and* `.bodycam/head` is not caught on this machine alone. For audits, save the head somewhere else (CI log, ticket). Signing the head with a key is a later step.
+
 ## Decisions
 
 - License: MIT
