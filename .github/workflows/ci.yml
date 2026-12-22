@@ -30,3 +30,23 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
+
+  # Step 6: 20 real-world scenarios (dangerous ones must be stopped, normal ones must not be).
+  scenarios:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y strace zsh >/dev/null
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: node scenarios/run.mjs

@@ -370,6 +370,7 @@ interface RmTarget {
 function rmTargets(seg: Segment, ctx: Required<GuardContext>): RmTarget[] {
   const p = prog(seg);
   let targets: string[] = [];
+  let filtered = false;
   if (p === "rm") {
     const flags = seg.argv.slice(1).filter((a) => a.startsWith("-") && a !== "--");
     const recursive = flags.some((f) => /^-[a-zA-Z]*[rR]/.test(f) || f === "--recursive");
@@ -381,11 +382,25 @@ function rmTargets(seg: Segment, ctx: Required<GuardContext>): RmTarget[] {
     const first = seg.argv.findIndex((a, i) => i > 0 && a.startsWith("-"));
     targets = seg.argv.slice(1, first === -1 ? undefined : first);
     if (targets.length === 0) targets = ["."];
+    // `find . -name '*.tmp' -delete` removes some files, not the folder itself.
+    const tests = seg.argv.slice(first === -1 ? seg.argv.length : first);
+    filtered = tests.some(
+      (a, i) => FIND_TESTS.test(a) && !(/^-i?name$/.test(a) && /^\*?$/.test(tests[i + 1] ?? "*")),
+    );
   } else {
     return [];
   }
-  return targets.map((t) => classify(t, ctx));
+  return targets.map((t) => {
+    const c = classify(t, ctx);
+    if (!filtered || c.kind !== "fatal") return c;
+    // Some files of a big folder: inside the project undo can fix it; elsewhere ask first.
+    if (inside(path.join(ctx.root, ".bodycam"), c.path)) return c;
+    return { path: c.path, kind: c.path === ctx.root ? "inside" : "outside" };
+  });
 }
+
+const FIND_TESTS =
+  /^-(i?name|i?path|i?wholename|i?regex|type|[acm](min|time)|newer\w*|size|empty|user|group|perm|links)$/;
 
 function classify(raw: string, ctx: Required<GuardContext>): RmTarget {
   let t = raw;
